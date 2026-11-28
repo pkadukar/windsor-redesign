@@ -684,3 +684,10 @@ footer p {
         padding: 16px;
     }
 }
+
+.preferences-grid select,
+.preferences-grid input {
+    height: 48px;
+    appearance: none;
+    -webkit-appearance: none;
+}
