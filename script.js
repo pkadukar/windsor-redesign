@@ -1,4 +1,3 @@
-
 // ============================================
 // 1. PRODUCT CATALOG
 // ============================================
@@ -132,11 +131,69 @@ function calculateTotal() {
     };
 }
 
-function navigate(screen) {
+// Milestone 2: each shopping screen has its own browser history entry.
+// Keep shared shopping data in memory; save only the screen and product context.
+let historySession = `${Date.now()}-${Math.random()}`;
+
+function navigationState() {
+    return {
+        windsor: true,
+        session: historySession,
+        screen: currentScreen,
+        productId: selectedProduct ? selectedProduct.id : null,
+        size: selectedSize,
+        editingCart
+    };
+}
+
+function navigate(screen, replace = false) {
+    const previousScreen = currentScreen;
     currentScreen = screen;
     render();
+
+    // Repeated navigation to the same screen should not add extra Back steps.
+    const method = replace || previousScreen === currentScreen
+        ? "replaceState"
+        : "pushState";
+    history[method](navigationState(), "");
     window.scrollTo(0, 0);
 }
+
+window.addEventListener("popstate", event => {
+    const route = event.state;
+    const validScreens = ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8"];
+
+    // A reset or confirmed order invalidates navigation from an earlier session.
+    // Never restore a cleared bag or reopen a completed order for submission.
+    if (!route || !route.windsor || route.session !== historySession ||
+        !validScreens.includes(route.screen)) {
+        selectedProduct = null;
+        selectedSize = null;
+        editingCart = false;
+        navigate(completedOrder && !cart ? "S8" : "S1", true);
+        return;
+    }
+
+    selectedProduct = products.find(product => product.id === route.productId) || null;
+    selectedSize = route.size || null;
+    editingCart = Boolean(route.editingCart && cart);
+    currentScreen = route.screen;
+
+    if (["S2", "S3"].includes(currentScreen) && !selectedProduct) {
+        currentScreen = "S1";
+    }
+    if (["S6", "S7"].includes(currentScreen) && !cart && completedOrder) {
+        currentScreen = "S8";
+    }
+
+    // Restore the existing screen without pushing another history entry.
+    // Preferences, shopping bag and delivery data retain their latest values.
+    render();
+    if (currentScreen !== route.screen) {
+        history.replaceState(navigationState(), "");
+    }
+    window.scrollTo(0, 0);
+});
 
 function updateBagCount() {
     document.getElementById("bag-count").textContent =
@@ -388,7 +445,9 @@ function renderBrowsing() {
 
                 <span>• ${preferences.style}</span>
 
-                <span>• ${money(preferences.budget)} total budget</span>
+                <span>${preferences.budget !== null
+                    ? `• ${money(preferences.budget)} total budget`
+                    : "• No budget specified"}</span>
 
             </div>
 
@@ -652,13 +711,11 @@ function chooseSize(size) {
 
     selectedSize = size;
 
-    if (selectedProduct.availableSizes.includes(size)) {
-        currentScreen = "S2";
-    } else {
-        currentScreen = "S3";
-    }
-
+    // S2 and S3 are conditions of the same product page, not separate
+    // pages: Back should return to browsing rather than undo a size click.
+    currentScreen = selectedProduct.availableSizes.includes(size) ? "S2" : "S3";
     render();
+    history.replaceState(navigationState(), "");
 }
 
 
@@ -1293,6 +1350,8 @@ function placeOrder() {
     };
 
     cart = null;
+    editingCart = false;
+    historySession = `${Date.now()}-${Math.random()}`;
 
     updateBagCount();
     navigate("S8");
@@ -1364,6 +1423,8 @@ function renderConfirmation() {
 
 function resetPrototype() {
 
+    // Invalidate older history entries so Back cannot restore a previous session.
+    historySession = `${Date.now()}-${Math.random()}`;
     currentScreen = "S1";
     selectedProduct = null;
     selectedSize = null;
@@ -1387,7 +1448,7 @@ function resetPrototype() {
 
     updateBagCount();
 
-    navigate("S1");
+    navigate("S1", true);
 }
 
 
@@ -1477,3 +1538,4 @@ document.getElementById("reset-button")
 // ============================================
 
 render();
+history.replaceState(navigationState(), "");
